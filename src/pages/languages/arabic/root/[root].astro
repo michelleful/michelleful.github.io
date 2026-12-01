@@ -89,7 +89,7 @@ const { rootArabic, rows, total } = Astro.props;
 
 <Layout title={`Root ${rootArabic} – Fuzzy Arabic Dictionary`}>
   <h1>Fuzzy Arabic Dictionary</h1>
-  <p class="back"><a href="/languages/arabic/fuzzy">← Back to Search</a></p>
+  <p class="back"><a href="/languages/arabic/fuzzy">← Back to Search</a><a href="/languages/arabic/root/">All roots →</a></p>
   <div class="root-head">
     <h2>Root: <span class="root-ar">{rootArabic}</span></h2>
     <span class="count">{total} entries</span>
@@ -125,7 +125,7 @@ const { rootArabic, rows, total } = Astro.props;
 
 <style>
   h1 { font-size: 3rem; margin-bottom: 0; }
-  .back { margin: 0.4rem 0 0; font-size: 1rem; }
+  .back { margin: 0.4rem 0 0; font-size: 1rem; display: flex; justify-content: space-between; }
   h2 { font-family: 'IM Fell English', serif; font-size: 2rem; margin: 1rem 0 0; font-weight: normal; }
   .root-ar { font-size: 2.6rem; line-height: 1; vertical-align: -0.1em; }
   .root-head { display: flex; align-items: baseline; gap: 1.5rem; flex-wrap: wrap; margin-top: 1rem; }
