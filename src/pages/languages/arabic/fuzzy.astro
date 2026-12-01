@@ -21,6 +21,7 @@ import Layout from '../../../layouts/Layout.astro';
     <a href="#" class="sample" data-word="madrasa">madrasa</a>,
     <a href="#" class="sample" data-word="afrit">afrit</a>,
     <a href="#" class="sample" data-word="istaktab">istaktab</a>
+    &middot; <a href="/languages/arabic/root/">Browse all roots</a>
   </div>
   </div>
 </div>
@@ -159,8 +160,8 @@ import Layout from '../../../layouts/Layout.astro';
         `<td class="arabic">${esc(r.word)}</td>` +
         `<td class="arabic">${esc(r.vowelled)}</td>` +
         `<td>${esc(r.transliteration)}</td>` +
-        `<td class="arabic">${esc(r.root)}</td>` +
-        `<td>${esc(r.pos)}</td>` +
+        `<td class="arabic">${r.rootSlug ? `<a href="/languages/arabic/root/${r.rootSlug}/">${esc(r.root)}</a>` : esc(r.root)}</td>` +
+        `<td>${esc(r.pos).replace(' (', '<br>(')}</td>` +
         `<td>${esc(r.gloss)}</td>`;
       tbody.appendChild(tr);
     }

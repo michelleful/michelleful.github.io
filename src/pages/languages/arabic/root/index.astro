@@ -1,0 +1,98 @@
+---
+import fs from 'node:fs';
+import path from 'node:path';
+import Layout from '../../../../layouts/Layout.astro';
+import { buckwalterToUnicode } from '../../../../lib/aramorph/transliterate.js';
+import { rootToSlug } from '../../../../lib/aramorph/rootSlug.js';
+
+const stems = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), 'public/aramorph/data/stems.json'), 'utf8')
+);
+const counts = new Map();
+const seen = new Set();
+for (const entries of Object.values(stems)) {
+  for (const e of entries) {
+    if (!e.root) continue;
+    const key = `${e.root}|${e.vowelled}|${e.pos}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    counts.set(e.root, (counts.get(e.root) ?? 0) + 1);
+  }
+}
+const roots = [...counts.entries()]
+  .map(([bw, n]) => ({ bw, ar: buckwalterToUnicode(bw), slug: rootToSlug(bw), n }))
+  .sort((a, b) => a.ar.localeCompare(b.ar, 'ar'));
+---
+
+<Layout title="Arabic Roots – Fuzzy Arabic Dictionary">
+  <h1>Fuzzy Arabic Dictionary</h1>
+  <p class="back"><a href="/languages/arabic/fuzzy">← Back to Search</a></p>
+
+  <div class="root-head">
+    <h2>Roots</h2>
+    <span class="count"><span id="shown">{roots.length}</span> of {roots.length}</span>
+  </div>
+
+  <input type="text" id="filter" placeholder="Filter by Buckwalter, e.g. ktb or Hsb" autocomplete="off" autocapitalize="off" spellcheck="false" />
+  <p class="hint">Buckwalter is case-sensitive: <code>H</code> is ح, <code>h</code> is ه, <code>$</code> is ش. If nothing matches, the filter retries ignoring case. You can also type Arabic letters.</p>
+
+  <ul id="roots">
+    {roots.map((r) => (
+      <li data-bw={r.bw}>
+        <a href={`/languages/arabic/root/${r.slug}/`}>
+          <span class="arabic">{r.ar}</span>
+          <span class="bw">{r.bw}</span>
+          <span class="n">{r.n}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+  <p id="none" hidden>No matching roots</p>
+</Layout>
+
+<script>
+  import { unicodeToBuckwalter } from '../../../../lib/aramorph/transliterate.js';
+
+  const input = document.getElementById('filter') as HTMLInputElement;
+  const items = Array.from(document.querySelectorAll<HTMLLIElement>('#roots li'));
+  const shown = document.getElementById('shown')!;
+  const none = document.getElementById('none')!;
+
+  function apply() {
+    let q = input.value.trim();
+    if (/[؀-ۿ]/.test(q)) q = unicodeToBuckwalter(q.replace(/[ً-ْٰ]/g, ''));
+    let matches = (li: HTMLLIElement) => li.dataset.bw!.includes(q);
+    if (q && !items.some(matches)) {
+      const lq = q.toLowerCase();
+      matches = (li) => li.dataset.bw!.toLowerCase().includes(lq);
+    }
+    let n = 0;
+    for (const li of items) {
+      const ok = !q || matches(li);
+      li.hidden = !ok;
+      if (ok) n++;
+    }
+    shown.textContent = String(n);
+    none.hidden = n > 0;
+  }
+  input.addEventListener('input', apply);
+</script>
+
+<style>
+  h1 { font-size: 3rem; margin-bottom: 0; }
+  .back { margin: 0.4rem 0 0; font-size: 1rem; }
+  .root-head { display: flex; align-items: baseline; gap: 1.5rem; flex-wrap: wrap; margin-top: 1rem; }
+  h2 { font-family: 'IM Fell English', serif; font-size: 2rem; margin: 0; font-weight: normal; }
+  .count { color: #666; }
+  #filter { font-size: 1.4rem; padding: 0.5rem; width: 70%; box-sizing: border-box; margin-top: 0.8rem; font-family: monospace; }
+  .hint { font-size: 0.9rem; color: #666; margin: 0.4rem 0 1rem; }
+  #roots { list-style: none; padding: 0; margin: 0 0 4rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.4rem; }
+  #roots li[hidden] { display: none; }
+  #roots a { display: flex; align-items: baseline; gap: 0.5rem; padding: 0.3rem 0.5rem; background: #f2f2f2; text-decoration: none; color: inherit; }
+  #roots a:hover { background: #e2e2e2; }
+  .arabic { direction: rtl; font-size: 1.6rem; }
+  .bw { font-family: monospace; font-size: 0.9rem; color: #666; }
+  .n { margin-left: auto; font-size: 0.8rem; color: #999; }
+  #none { color: #999; font-style: italic; }
+  @media (max-width: 600px) { #filter { width: 100%; } }
+</style>

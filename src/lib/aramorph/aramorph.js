@@ -12,6 +12,8 @@ import {
   buckwalterToUnicode,
   buckwalterToALA,
 } from "./transliterate.js";
+import { rootToSlug } from "./rootSlug.js";
+import { formForEntry, formLabel } from "./verbForm.js";
 
 let prefixes = null;
 let stems = null;
@@ -139,7 +141,10 @@ function checkCompatibility(word, pre, stem, suf) {
           vowelled: buckwalterToUnicode(vowelled),
           transliteration: buckwalterToALA(vowelled),
           root: buckwalterToUnicode(sEntry.root || ""),
-          pos: sEntry.pos,
+          rootSlug: sEntry.root ? rootToSlug(sEntry.root) : "",
+          pos: formLabel(formForEntry(sEntry))
+            ? `${sEntry.pos} (${formLabel(formForEntry(sEntry))})`
+            : sEntry.pos,
           gloss,
         });
       }

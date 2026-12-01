@@ -1,0 +1,146 @@
+---
+import fs from 'node:fs';
+import path from 'node:path';
+import Layout from '../../../../layouts/Layout.astro';
+import { buckwalterToUnicode, buckwalterToALA } from '../../../../lib/aramorph/transliterate.js';
+import { skeleton, verbForm, formLabel, derivedForm, ROMAN } from '../../../../lib/aramorph/verbForm.js';
+import { rootToSlug } from '../../../../lib/aramorph/rootSlug.js';
+
+export function getStaticPaths() {
+  const stems = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), 'public/aramorph/data/stems.json'), 'utf8')
+  );
+  // root -> Map("vowelled|pos" -> { vowelled, pos, glosses:Set })
+  const byRoot = new Map();
+  for (const entries of Object.values(stems)) {
+    for (const e of entries) {
+      if (!e.root) continue;
+      if (!byRoot.has(e.root)) byRoot.set(e.root, new Map());
+      const m = byRoot.get(e.root);
+      const key = `${e.vowelled}|${e.pos}`;
+      if (!m.has(key)) m.set(key, { vowelled: e.vowelled, pos: e.pos, glosses: new Set() });
+      m.get(key).glosses.add(e.gloss);
+    }
+  }
+
+  const posRank = (pos) => {
+    if (pos === 'Perfect verb') return 0;
+    if (pos === 'Imperfect verb') return 1;
+    if (/verb/i.test(pos)) return 2;
+    if (pos === 'Noun') return 3;
+    if (pos === 'Adjective') return 4;
+    if (pos === 'Proper noun') return 6;
+    return 5;
+  };
+  const isVerb = (pos) => posRank(pos) <= 2;
+  const isDerivable = (pos) => pos === 'Noun' || pos === 'Adjective';
+
+  return [...byRoot.entries()].map(([root, m]) => {
+    const items = [...m.values()].map((r) => {
+      let form = 0;
+      let kind = '';
+      if (isVerb(r.pos)) {
+        form = verbForm(r.vowelled, root, r.pos === 'Imperfect verb');
+        if (form === 11) form = 1; // Form I/IV imperfect: file under Form I
+      } else if (isDerivable(r.pos)) {
+        const d = derivedForm(r.vowelled, root);
+        if (d) { form = d.form; kind = d.kind; }
+      }
+      return { ...r, form, kind, len: skeleton(r.vowelled).length };
+    });
+
+    const toRow = (r) => {
+      const vowelled = buckwalterToUnicode(r.vowelled);
+      let pos = r.pos;
+      if (isVerb(r.pos)) {
+        const f = verbForm(r.vowelled, root, r.pos === 'Imperfect verb');
+        if (formLabel(f)) pos = `${r.pos} (${formLabel(f)})`;
+      }
+      return {
+        word: vowelled.replace(/[\u064B-\u0652\u0670]/g, '').replace(/\u0671/g, '\u0627'),
+        vowelled,
+        transliteration: buckwalterToALA(r.vowelled),
+        pos,
+        gloss: [...r.glosses].join(' / '),
+      };
+    };
+    const within = (a, b) =>
+      posRank(a.pos) - posRank(b.pos) || a.pos.localeCompare(b.pos) || a.len - b.len || a.vowelled.localeCompare(b.vowelled);
+
+    const groups = [];
+    for (let f = 1; f <= 10; f++) {
+      const g = items.filter((r) => r.form === f).sort(within);
+      if (g.length) groups.push({ title: `Form ${ROMAN[f]}`, rows: g.map(toRow) });
+    }
+    const unknownVerbs = items.filter((r) => isVerb(r.pos) && !r.form).sort(within);
+    if (unknownVerbs.length) groups.push({ title: 'Other verbs', rows: unknownVerbs.map(toRow) });
+    const rest = items.filter((r) => !isVerb(r.pos) && !r.form).sort(within);
+    if (rest.length) groups.push({ title: 'Other words from this root', rows: rest.map(toRow) });
+    const total = items.length;
+    return {
+      params: { root: rootToSlug(root) },
+      props: { rootArabic: buckwalterToUnicode(root), rows: groups.flatMap((g) => g.rows), total },
+    };
+  });
+}
+
+const { rootArabic, rows, total } = Astro.props;
+---
+
+<Layout title={`Root ${rootArabic} – Fuzzy Arabic Dictionary`}>
+  <h1>Fuzzy Arabic Dictionary</h1>
+  <p class="back"><a href="/languages/arabic/fuzzy">← Back to Search</a></p>
+  <div class="root-head">
+    <h2>Root: <span class="root-ar">{rootArabic}</span></h2>
+    <span class="count">{total} entries</span>
+  </div>
+
+  <div id="root-area">
+    <table id="root-table">
+      <thead>
+        <tr>
+          <th>Word</th>
+          <th>Vowelled</th>
+          <th>Transliteration</th>
+          <th>Root</th>
+          <th>POS</th>
+          <th>Gloss</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr>
+            <td class="arabic">{r.word}</td>
+            <td class="arabic">{r.vowelled}</td>
+            <td>{r.transliteration}</td>
+            <td class="arabic">{rootArabic}</td>
+            <td>{r.pos.split(' (')[0]}{r.pos.includes(' (') && <><br />({r.pos.split(' (').slice(1).join(' (')}</>}</td>
+            <td>{r.gloss}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Layout>
+
+<style>
+  h1 { font-size: 3rem; margin-bottom: 0; }
+  .back { margin: 0.4rem 0 0; font-size: 1rem; }
+  h2 { font-family: 'IM Fell English', serif; font-size: 2rem; margin: 1rem 0 0; font-weight: normal; }
+  .root-ar { font-size: 2.6rem; line-height: 1; vertical-align: -0.1em; }
+  .root-head { display: flex; align-items: baseline; gap: 1.5rem; flex-wrap: wrap; margin-top: 1rem; }
+  .root-head h2 { margin: 0; }
+  .count { color: #666; }
+  #root-area { padding-bottom: 4rem; overflow-x: auto; }
+  .arabic { direction: rtl; font-size: 1.6rem; }
+  #root-table { width: 100%; border-collapse: collapse; font-size: 1rem; margin-top: 0.5rem; }
+  #root-table th {
+    text-align: left; border-bottom: 2px solid #999; padding: 0.4rem 0.6rem;
+    font-family: 'IM Fell English', serif;
+  }
+  #root-table th:nth-child(1), #root-table th:nth-child(2), #root-table th:nth-child(4) { text-align: right; }
+  #root-table td { border-bottom: 1px solid #ddd; padding: 0.4rem 0.6rem; vertical-align: top; }
+  #root-table td:nth-child(3), #root-table td:nth-child(5) { padding-left: 1.5rem; }
+  #root-table td:nth-child(4) { white-space: nowrap; }
+  #root-table tbody tr:nth-child(odd) { background-color: #f2f2f2; }
+</style>
